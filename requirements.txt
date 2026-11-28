@@ -1,0 +1,10 @@
+# 以下是实测通过的版本（Windows 11 + Python 3.11 + RTX 4090 Laptop）
+
+# NVIDIA 显卡推理。[cuda,cudnn] 会把 CUDA 13 / cuDNN 9 的运行库一起装进虚拟环境，不需要另外安装 CUDA。
+# 没有 NVIDIA 显卡时，把这一行换成 onnxruntime-directml（AMD / Intel 显卡）或 onnxruntime（纯 CPU，很慢）。
+onnxruntime-gpu[cuda,cudnn]==1.32.0
+
+opencv-python==5.1.0.95
+numpy==2.4.6
+onnx==1.23.2
+tqdm==4.70.1
