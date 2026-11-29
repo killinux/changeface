@@ -12,7 +12,7 @@
 | Python | 3.11 或更高（实测 3.11） | `python --version` |
 | 显卡 | NVIDIA 显卡，驱动要比较新（实测驱动 581.95） | `nvidia-smi` |
 | ffmpeg | 能在命令行里直接运行。只有视频换脸用到 | `ffmpeg -version` |
-| 磁盘空间 | 约 3~4 GB：虚拟环境 2.1 GB，模型 1~2.1 GB | |
+| 磁盘空间 | 约 3.5~4.5 GB：虚拟环境 2.1 GB，模型 1.4~2.4 GB | |
 | 摄像头 | 只有实时换脸用到 | |
 
 几点说明：
@@ -64,7 +64,8 @@ $env:HTTP_PROXY = ""; $env:HTTPS_PROXY = ""
 .venv\Scripts\python faceswap_core.py
 ```
 
-这一步会把默认用到的 5 个模型（约 1 GB）下载到 `models\` 目录，逐个校验 SHA256，然后加载一遍。
+这一步会把默认用到的 6 个模型（约 1.1 GB）下载到 `models\` 目录，逐个校验 SHA256，然后加载一遍。
+其中换脸模型还会在本地转出一份半精度的版本（多占 278 MB，约十秒），以后在 NVIDIA 显卡上跑得更快。
 看到下面这行就说明装好了：
 
 ```
@@ -81,11 +82,14 @@ $env:HTTP_PROXY = ""; $env:HTTPS_PROXY = ""
 |---|---|---|---|
 | `retinaface_10g.onnx` | 检测人脸和关键点 | 17 MB | 总是 |
 | `arcface_w600k_r50.onnx` | 从源脸照片提取身份 | 174 MB | 总是 |
-| `hyperswap_1a_256.onnx` | 换脸（默认模型） | 403 MB | 默认 |
+| `inswapper_128.onnx` | 换脸（默认模型） | 555 MB | 默认 |
+| `span_kendata_x4.onnx` | 把默认换脸模型的输出放大 4 倍 | 1.7 MB | 默认 |
 | `bisenet_resnet_18.onnx` | 判断眼睛睁闭，用于闭眼修正 | 53 MB | 默认 |
-| `gfpgan_1.4.onnx` | 清晰度增强 | 340 MB | 开增强时 |
-| `inswapper_128.onnx` | 换脸（可选模型） | 555 MB | 选用它或并排对比时 |
+| `gfpgan_1.4.onnx` | 增强，让皮肤和五官更干净 | 340 MB | 开增强时 |
+| `hyperswap_1a_256.onnx` | 换脸（可选模型） | 403 MB | 选用它或并排对比时 |
 | `alphaface_256.onnx` | 换脸（可选模型） | 556 MB | 选用它或并排对比时 |
+
+`inswapper_128_half.onnx` 不用下载，是程序在本地从 `inswapper_128.onnx` 转出来的。
 
 ### 手动下载模型
 
@@ -98,13 +102,13 @@ https://hf-mirror.com/facefusion/<批次>/resolve/main/<文件名>
 
 | 批次 | 文件 |
 |---|---|
-| `models-3.0.0` | `retinaface_10g.onnx`、`arcface_w600k_r50.onnx`、`gfpgan_1.4.onnx`、`inswapper_128.onnx` |
+| `models-3.0.0` | `retinaface_10g.onnx`、`arcface_w600k_r50.onnx`、`gfpgan_1.4.onnx`、`inswapper_128.onnx`、`span_kendata_x4.onnx` |
 | `models-3.1.0` | `bisenet_resnet_18.onnx` |
 | `models-3.3.0` | `hyperswap_1a_256.onnx` |
 | `models-3.9.0` | `alphaface_256.onnx` |
 
 例如默认换脸模型的地址是
-`https://hf-mirror.com/facefusion/models-3.3.0/resolve/main/hyperswap_1a_256.onnx`。
+`https://hf-mirror.com/facefusion/models-3.0.0/resolve/main/inswapper_128.onnx`。
 
 程序加载模型前会核对文件大小，大小不对会重新下载。
 
@@ -139,10 +143,10 @@ https://hf-mirror.com/facefusion/<批次>/resolve/main/<文件名>
 |---|---|
 | `--source A.jpg B.jpg` | 给多张源脸照片 |
 | `--all-faces` | 换掉画面里所有人脸。默认只换最大的那一张 |
-| `--no-enhance` | 关闭清晰度增强，快一倍左右 |
-| `--swapper inswapper` | 换一个换脸模型，可选 `hyperswap`（默认）、`inswapper`、`alphaface` |
+| `--no-enhance` | 关闭 GFPGAN 增强，快一倍左右 |
+| `--swapper hyperswap` | 换一个换脸模型，可选 `inswapper`（默认）、`hyperswap`、`alphaface` |
 
-处理速度参考（RTX 4090 Laptop，1280×534 的视频，默认模型）：开增强约 14 帧/秒，不开增强约 24 帧/秒。
+处理速度参考（RTX 4090 Laptop，1280×534 的视频，默认模型）：开增强约 15 帧/秒，不开增强约 29 帧/秒。
 
 全部选项见 [video_swap/README.md](../video_swap/README.md)。
 
@@ -164,21 +168,25 @@ https://hf-mirror.com/facefusion/<批次>/resolve/main/<文件名>
 |---|---|
 | `q` / `Esc` | 退出 |
 | `s` | 开关换脸，方便和原画面对比 |
-| `e` | 开关清晰度增强。更锐利，但帧率会掉一半左右 |
+| `e` | 开关 GFPGAN 增强。皮肤和五官更干净，但帧率会掉不少 |
 | `m` | 轮流切换三个换脸模型 |
 | `c` | 开关并排对比：原画面和三个模型的结果排成一行 |
 | 空格 | 截图，保存到 `realtime_swap\snapshots\` |
 
 每个开关第一次用到新模型时要加载，画面会停顿一两秒。
 
-帧率参考（RTX 4090 Laptop）：默认设置 20~28 帧/秒，开增强 12~15 帧/秒，并排对比 6~7 帧/秒。
+帧率参考（RTX 4090 Laptop）：默认设置约 30 帧/秒，也就是摄像头的上限，720p 和 1080p 都是；开增强 11~21 帧/秒；并排对比约 13 帧/秒。
+后两个数字是显卡同时被别的程序占用三到六成时测的。别的程序占得越多越慢：占到八九成时，默认设置也会掉到 15~22 帧/秒。
+
+摄像头默认按 1920×1080 打开，不支持时自动用它支持的分辨率。想省一点算力可以加 `--width 1280 --height 720`。
 
 全部选项见 [realtime_swap/README.md](../realtime_swap/README.md)。
 
 ## 六、三个换脸模型选哪个
 
-默认的 HyperSwap 最清晰，也能避开挡在脸前面的手和话筒，一般用它就行。
-三个模型在口型、相似度上各有胜负，而且和源脸有关，最可靠的办法是自己对比：
+默认的 inswapper 换得最像，输出经过放大后也是最清晰的，一般用它就行。
+手经常挡在脸前面的话换成 HyperSwap（`--swapper hyperswap`，或在窗口里按 `m`）：它能避开手和话筒，也更快，只是没那么像。
+三个模型在口型上各有胜负，而且和源脸有关，最可靠的办法是自己对比：
 
 ```powershell
 .venv\Scripts\python realtime_swap\swap_live.py --source faces\我.jpg --compare
@@ -186,7 +194,15 @@ https://hf-mirror.com/facefusion/<批次>/resolve/main/<文件名>
 
 实测数据和详细对比见 [README 的"三个换脸模型怎么选"](../README.md#三个换脸模型怎么选)。
 
-## 七、常见问题
+## 七、搁置的实验：换衣服和换发型
+
+`outfit_swap\` 目录里有一个试过但**效果不好、已经搁置**的实验：把人换成另一身衣服、换发型，有照片、视频、摄像头实时三个版本。
+照片版能用，视频版很慢，实时版的效果不好。不推荐使用，留着只作记录。
+
+它用的是另一类模型（图像编辑扩散模型 FLUX.2 [klein]），依赖和虚拟环境都是独立的，要另外装约 5 GB 的依赖和约 15 GB 的模型。
+本文档其余部分讲的都是换脸，不涉及它。安装方法、用法和问题所在，见 [outfit_swap/README.md](../outfit_swap/README.md)。
+
+## 八、常见问题
 
 **"推理后端"显示 `CPUExecutionProvider`，速度很慢**
 
@@ -214,7 +230,8 @@ https://hf-mirror.com/facefusion/<批次>/resolve/main/<文件名>
   `.venv\Scripts\python realtime_swap\swap_live.py --camera 0 --benchmark 200`
 - 关掉其他占用显卡的程序（游戏、渲染软件）。显卡被占用时会明显变慢。
 - 不开增强（不按 `e`）。
-- 加 `--no-eye-fix` 关闭闭眼修正，每帧省约 10 毫秒。
+- 加 `--no-eye-fix` 关闭闭眼修正，每帧省 5~8 毫秒。戴眼镜时程序本来就会自动跳过这一步，加不加都一样。
+- 换成更快的换脸模型：`--swapper hyperswap`，或在窗口里按 `m`。
 
 **闭眼时换出来的脸没有闭眼**
 
@@ -231,21 +248,23 @@ https://hf-mirror.com/facefusion/<批次>/resolve/main/<文件名>
 - `onnxruntime-directml`：AMD 或 Intel 显卡。代码支持，但没有实测过。
 - `onnxruntime`：纯 CPU。能跑，但在 i9-14900HX 上实测只有约 0.2 帧/秒，做不了实时。
 
-## 八、目录结构
+## 九、目录结构
 
 ```
 changeface/
-├── faceswap_core.py      核心代码：检测、换脸、增强、闭眼修正，两个示例共用
-├── requirements.txt      依赖清单
+├── faceswap_core.py      换脸的核心代码：检测、换脸、增强、闭眼修正，两个换脸示例共用
+├── video_io.py           把画面编码成视频并合回声音
+├── requirements.txt      换脸示例的依赖清单
 ├── video_swap/           示例一：视频换脸
 ├── realtime_swap/        示例二：实时换脸
-├── samples/              示例素材：一张合成人脸、一段开源电影片段
+├── outfit_swap/          搁置的实验：换衣服和换发型，效果不好。有自己的依赖清单和示例照片
+├── samples/              换脸的示例素材：合成人脸、一段开源电影片段
 ├── docs/                 文档
 ├── models/               模型文件，自动下载，不进版本库
 └── faces/                自己的源脸照片，不进版本库
 ```
 
-## 九、使用须知
+## 十、使用须知
 
 - 三个换脸模型的权重都不能商用，详见 [README 的"授权与合规"](../README.md#授权与合规)。
 - 只对你有权使用的肖像做换脸。公开发布换脸内容时，要加上 AI 生成标识。

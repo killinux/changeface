@@ -10,48 +10,18 @@ from __future__ import annotations
 
 import argparse
 import shutil
-import subprocess
 import sys
 import time
-from fractions import Fraction
 from pathlib import Path
 
 import cv2
 from tqdm import tqdm
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))  # 让 Python 能找到上一级目录里的 faceswap_core.py
+sys.path.insert(0, str(ROOT))  # 让 Python 能找到上一级目录里的 faceswap_core.py 和 video_io.py
 
+import video_io  # noqa: E402
 from faceswap_core import FaceSwapPipeline  # noqa: E402
-
-
-def open_encoder(output: Path, width: int, height: int, rate: Fraction, crf: int) -> subprocess.Popen:
-    """启动 ffmpeg：从管道接收处理好的画面，编码成 H.264（这一步先不带声音）。"""
-    cmd = [
-        "ffmpeg", "-y", "-loglevel", "error",
-        "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{width}x{height}", "-r", f"{rate.numerator}/{rate.denominator}", "-i", "-",
-        "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",  # H.264 要求宽高是偶数
-        "-c:v", "libx264", "-preset", "medium", "-crf", str(crf), "-pix_fmt", "yuv420p",
-        str(output),
-    ]
-    return subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
-
-
-def add_audio(silent_video: Path, audio_source: Path, output: Path, duration: float) -> bool:
-    """把原视频的声音合进换好脸的视频。画面直接复制、不重新编码，所以很快。"""
-    cmd = [
-        "ffmpeg", "-y", "-loglevel", "error",
-        "-i", str(silent_video), "-i", str(audio_source),
-        "-map", "0:v:0", "-map", "1:a:0?",  # 末尾的 ? 表示原视频没有声音也不报错
-        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-        "-t", f"{duration:.3f}",  # 以画面长度为准：声音更长就截断，更短也不影响画面
-        "-movflags", "+faststart",
-        str(output),
-    ]
-    result = subprocess.run(cmd, stderr=subprocess.PIPE)
-    if result.returncode != 0:
-        print(f"合成声音失败，输出将不带声音：\n{result.stderr.decode(errors='replace').strip()}")
-    return result.returncode == 0
 
 
 def main() -> None:
@@ -64,7 +34,7 @@ def main() -> None:
     parser.add_argument("--no-eye-fix", action="store_true", help="关闭闭眼修正（更快，但闭眼、眨眼时换出来的脸仍半睁着眼）")
     parser.add_argument("--crf", type=int, default=18, help="H.264 画质，越小越清晰、文件越大（默认 18）")
     parser.add_argument("--max-frames", type=int, default=0, help="只处理前 N 帧，用来快速试效果")
-    parser.add_argument("--swapper", default="hyperswap", choices=["hyperswap", "inswapper", "alphaface"], help="换脸模型：hyperswap（默认，原生 256）、inswapper（原生 128）或 alphaface（原生 256，慢）")
+    parser.add_argument("--swapper", default="inswapper", choices=["inswapper", "hyperswap", "alphaface"], help="换脸模型：inswapper（默认，最像）、hyperswap（最快，遮挡处理最好）或 alphaface（慢）")
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "dml", "cpu"], help="推理设备（默认自动选择）")
     args = parser.parse_args()
 
@@ -85,14 +55,14 @@ def main() -> None:
     if not ok:
         sys.exit(f"无法读取视频：{args.target}")
     height, width = frame.shape[:2]  # 以解码出来的第一帧为准（手机竖拍视频带旋转信息，元数据里的宽高不可靠）
-    rate = Fraction(cap.get(cv2.CAP_PROP_FPS) or 25.0).limit_denominator(1001)  # 29.97 → 30000/1001，避免浮点帧率造成音画漂移
+    rate = video_io.frame_rate(cap.get(cv2.CAP_PROP_FPS))
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     if args.max_frames:
         total = min(total, args.max_frames) if total > 0 else args.max_frames
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     silent = args.output.with_name(f"{args.output.stem}.silent{args.output.suffix}")  # 还没加声音的中间文件
-    encoder = open_encoder(silent, width, height, rate, args.crf)
+    encoder = video_io.open_encoder(silent, width, height, rate, args.crf)
 
     done = swapped = 0
     started = time.perf_counter()
@@ -109,19 +79,15 @@ def main() -> None:
                 ok, frame = cap.read()
         encoder.stdin.close()
     except BrokenPipeError:
-        pass  # ffmpeg 中途退出了，具体原因在下面读到的 stderr 里
+        pass  # ffmpeg 中途退出了，具体原因在 video_io.finish 里读到的错误信息里
     finally:
         cap.release()
     elapsed = time.perf_counter() - started
 
-    error = encoder.stderr.read().decode(errors="replace").strip()
-    if encoder.wait() != 0:
-        sys.exit(f"ffmpeg 编码失败：\n{error}")
-
-    if add_audio(silent, args.target, args.output, duration=float(done / rate)):
-        silent.unlink()
-    else:
-        silent.replace(args.output)
+    try:
+        video_io.finish(encoder, silent, args.target, args.output, done, rate)
+    except RuntimeError as e:
+        sys.exit(str(e))
 
     print(f"完成：共 {done} 帧，其中 {swapped} 帧换了脸，平均 {done / elapsed:.1f} 帧/秒")
     print(f"输出：{args.output.resolve()}")

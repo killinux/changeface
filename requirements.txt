@@ -7,4 +7,6 @@ onnxruntime-gpu[cuda,cudnn]==1.32.0
 opencv-python==5.1.0.95
 numpy==2.4.6
 onnx==1.23.2
+# 把 inswapper 转成半精度用的（只在第一次用到 inswapper 时转换一次）。没装也能跑，只是换脸这一步慢约三分之一
+onnxconverter-common==1.16.0
 tqdm==4.70.1
