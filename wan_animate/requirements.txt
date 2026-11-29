@@ -1,0 +1,45 @@
+# Wan2.2-Animate 人物替换（wan_animate/）的依赖，目标机器是 GB10（ARM CPU、CUDA 13、Python 3.12）。
+# PyTorch 不在这里：它要从 PyTorch 官方的 cu130 源单独安装，见 setup_gb10.sh。
+# 版本尽量贴近万相发布 Animate 时（2025 年 9 月）的环境。
+
+# ---- 万相 Wan2.2 的 requirements.txt
+# 去掉了 torch（单独装）、flash_attn（GB10 没有能用的现成包，compat.py 改用 PyTorch 自带的注意力）、
+# dashscope（只有提示词扩写用到）、torchaudio（只有语音驱动视频用到）
+numpy==1.26.4
+opencv-python-headless==4.11.0.86
+diffusers==0.35.1
+transformers==4.51.3
+tokenizers>=0.20.3
+accelerate==1.10.1
+tqdm
+imageio[ffmpeg]
+imageio-ffmpeg
+easydict
+ftfy
+regex
+einops
+safetensors
+scipy<1.16
+
+# ---- 万相的 requirements_animate.txt
+# 去掉了 decord（没有 ARM 版，compat.py 用 OpenCV 实现了替身）和 SAM-2（不用 pip 安装：setup_gb10.sh 下载源码直接引用）
+peft==0.17.1
+onnxruntime==1.22.1
+matplotlib<3.11
+loguru
+sentencepiece
+# 预处理用 moviepy 写视频，官方清单里漏了它
+moviepy
+# GB10 上的 onnxruntime 没有 GPU 版：用 onnx2torch 把预处理的两个 ONNX 模型转成 PyTorch 在显卡上跑（compat.py）
+onnx
+onnx2torch
+# SAM-2 的依赖
+hydra-core>=1.3.2
+iopath>=0.1.10
+
+# ---- 网页服务和模型下载
+fastapi>=0.115
+uvicorn>=0.30
+python-multipart
+huggingface_hub>=0.34,<1.0
+pillow

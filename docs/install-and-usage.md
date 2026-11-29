@@ -203,6 +203,10 @@ https://hf-mirror.com/facefusion/<批次>/resolve/main/<文件名>
 它用的是另一类模型（图像编辑扩散模型 FLUX.2 [klein]），依赖和虚拟环境都是独立的，要另外装约 5 GB 的依赖和约 15 GB 的模型。
 本文档其余部分讲的都是换脸，不涉及它。安装方法、用法和问题所在，见 [outfit_swap/README.md](../outfit_swap/README.md)。
 
+另一个独立的实验在 `wan_animate\`：在 NVIDIA GB10（DGX Spark）上用 Wan2.2-Animate-14B 把录像里的整个人换成参考照片里的人，
+在别的电脑的浏览器里录像、看结果。它要 80 GB 级的显存，这台 Windows 电脑跑不了；不是实时的；还没有在 GB10 上实际跑过。
+安装和用法见 [wan_animate/README.md](../wan_animate/README.md)。
+
 ## 八、常见问题
 
 **"推理后端"显示 `CPUExecutionProvider`，速度很慢**
@@ -259,6 +263,7 @@ changeface/
 ├── video_swap/           示例一：视频换脸
 ├── realtime_swap/        示例二：实时换脸
 ├── outfit_swap/          搁置的实验：换衣服和换发型，效果不好。有自己的依赖清单和示例照片
+├── wan_animate/          实验：在 GB10 上用 Wan2.2-Animate 替换整个人，网页录像。有自己的依赖清单和安装脚本
 ├── samples/              换脸的示例素材：合成人脸、一段开源电影片段
 ├── docs/                 文档
 ├── models/               模型文件，自动下载，不进版本库

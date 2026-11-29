@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wan2.2-Animate 人物替换</title>
+<link rel="icon" href="data:,">  <!-- 不要网站图标，免得浏览器去请求 /favicon.ico 得到 404 -->
+<style>
+  :root { --bg: #f6f7f9; --card: #fff; --text: #1d2129; --muted: #6b7280; --line: #e3e6ea; --accent: #2563eb; --danger: #dc2626; --ok: #16a34a; --warn: #b45309; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111317; --card: #1a1d23; --text: #e6e8eb; --muted: #9aa1ab; --line: #2c3038; --accent: #60a5fa; --danger: #f87171; --ok: #4ade80; --warn: #fbbf24; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header { padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--card); display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; }
+  header h1 { font-size: 18px; margin: 0; }
+  #engine { color: var(--muted); font-size: 13px; }
+  main { max-width: 1240px; margin: 0 auto; padding: 16px; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  section h2 { font-size: 15px; margin: 0 0 10px; }
+  .stack { display: grid; gap: 16px; align-content: start; }
+  video, img { display: block; width: 100%; border-radius: 8px; background: #000; }
+  img { background: transparent; max-height: 260px; object-fit: contain; }
+  .mirror { transform: scaleX(-1); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  button, select, input[type=number] { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { color: var(--danger); }
+  button:disabled { opacity: .45; cursor: default; }
+  input[type=number] { width: 90px; }
+  label { color: var(--muted); font-size: 13px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .notice { border-left: 3px solid var(--warn); padding: 6px 10px; font-size: 13px; margin-top: 10px; background: color-mix(in srgb, var(--warn) 8%, transparent); }
+  .error { border-left-color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); }
+  .camera { position: relative; }
+  #countdown { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; font-size: 96px; font-weight: 700; color: #fff; text-shadow: 0 2px 12px #000; }
+  #recDot { position: absolute; top: 10px; left: 10px; display: none; background: var(--danger); color: #fff; padding: 2px 10px; border-radius: 12px; font-size: 13px; }
+  progress { width: 100%; height: 10px; }
+  .stats { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 13px; margin-top: 8px; }
+  .stats dt { color: var(--muted); }
+  .stats dd { margin: 0; }
+  .links a { margin-right: 12px; font-size: 13px; color: var(--accent); }
+  #history { list-style: none; padding: 0; margin: 0; font-size: 13px; }
+  #history li { padding: 6px 0; border-top: 1px solid var(--line); display: flex; gap: 10px; align-items: center; }
+  #history li:first-child { border-top: none; }
+  #history .id { font-family: ui-monospace, Menlo, monospace; cursor: pointer; color: var(--accent); }
+  .tag { font-size: 12px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--line); }
+  .tag.done { color: var(--ok); } .tag.failed { color: var(--danger); } .tag.cancelled { color: var(--muted); }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Wan2.2-Animate 人物替换</h1>
+  <span id="engine">连接中……</span>
+</header>
+<main>
+  <div class="stack">
+    <section>
+      <h2>1. 录一段视频</h2>
+      <div class="camera">
+        <video id="camera" class="mirror" autoplay muted playsinline></video>
+        <div id="countdown"></div>
+        <div id="recDot">● 录制中</div>
+      </div>
+      <div id="cameraNote" class="notice" hidden></div>
+      <div class="row">
+        <button id="startCamera">打开摄像头</button>
+        <label>时长 <select id="duration"></select></label>
+        <button id="record" class="primary" disabled>开始录制</button>
+        <label>或上传视频 <input id="videoFile" type="file" accept="video/*"></label>
+      </div>
+      <p class="muted">让上半身入镜（头和肩膀都在画面里），一个人，光线充足。画面里的整个人都会被换掉，背景保留。</p>
+      <div id="clipBox" hidden>
+        <h2>录好的视频</h2>
+        <!-- 不带播放控件：镜像显示时控件也会被左右翻转 -->
+        <video id="clip" class="mirror" autoplay muted playsinline loop></video>
+      </div>
+    </section>
+
+    <section id="jobBox" hidden>
+      <h2>3. 生成进度 <span id="jobId" class="muted"></span></h2>
+      <div id="jobStage">排队中</div>
+      <progress id="jobProgress" max="1" value="0"></progress>
+      <dl class="stats" id="jobStats"></dl>
+      <div id="jobError" class="notice error" hidden></div>
+      <div class="row"><button id="cancel" class="danger">取消</button></div>
+      <div id="resultBox" hidden>
+        <h2 style="margin-top:12px">结果：左边原画面，右边生成</h2>
+        <video id="compare" controls playsinline loop></video>
+        <div class="row links" id="resultLinks"></div>
+        <details style="margin-top:8px"><summary>查看中间结果（姿态、人物蒙版等，排查效果问题时用）</summary>
+          <div class="row links" id="debugLinks"></div>
+        </details>
+      </div>
+    </section>
+  </div>
+
+  <div class="stack">
+    <section>
+      <h2>2. 换成谁、怎么生成</h2>
+      <img id="reference" alt="参考照片">
+      <div class="muted" id="referenceName"></div>
+      <div class="row"><label>换一张参考照片 <input id="referenceFile" type="file" accept="image/jpeg,image/png,image/webp"></label></div>
+      <div class="row">
+        <label>分辨率 <select id="resolution">
+          <option value="360p">360p（预览，最快）</option>
+          <option value="480p" selected>480p（推荐）</option>
+          <option value="720p">720p（最清楚，最慢）</option>
+        </select></label>
+        <label>采样步数 <input id="steps" type="number" min="4" max="50" value="20"></label>
+        <label>随机种子 <input id="seed" type="number" min="0" placeholder="随机"></label>
+      </div>
+      <div class="row">
+        <label>人物蒙版 <select id="maskDetail">
+          <option value="1" selected>粗（官方默认）</option>
+          <option value="2">中</option>
+          <option value="4">细</option>
+        </select></label>
+        <span class="muted">越细保留的原背景越多，但换上去的人会被原来的轮廓限制住</span>
+      </div>
+      <div class="row">
+        <button id="submit" class="primary" disabled>提交生成</button>
+        <label><input id="mirror" type="checkbox" checked> 预览镜像显示</label>
+      </div>
+      <div class="notice">这不是实时换脸：每段视频都要用 140 亿参数的扩散模型重新生成，几秒的视频要等几分钟到几十分钟。
+        官方默认是 20 步；步数越少越快，但画面会变差。</div>
+    </section>
+
+    <section>
+      <h2>历史任务</h2>
+      <ul id="history"><li class="muted">还没有任务</li></ul>
+      <p class="muted">录像和结果保存在 GB10 上的 wan_animate/runs/ 里，可以在这里删除。</p>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let limits = { max_seconds: 15, clip_frames: 77, fps: 30 };
+let stream = null, recordedBlob = null, recordedName = null, currentJob = null, pollTimer = null, referenceReady = false;
+
+// ---------------------------------------------------------------- 状态
+async function refreshStatus() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    limits = s.limits;
+    const e = s.engine;
+    let text = { loading: "模型加载中：", ready: "模型已就绪", failed: "模型加载失败：" }[e.state] || e.state;
+    if (e.state !== "ready") text += e.message;
+    if (e.device) text += " · " + e.device;
+    if (e.memory) text += ` · 可用内存 ${e.memory.free_gb} / ${e.memory.total_gb} GB`;
+    if (s.queue.waiting) text += ` · 排队 ${s.queue.waiting} 个`;
+    if (e.notes.length) text += " · " + e.notes.join("；");
+    $("engine").textContent = text;
+    $("engine").style.color = e.state === "failed" ? "var(--danger)" : "";
+    referenceReady = s.reference.available;
+    if (s.reference.available && !$("referenceFile").files.length && !$("reference").src) {
+      $("reference").src = "/api/reference";
+      $("referenceName").textContent = "默认参考照片：" + s.reference.name;
+    } else if (!s.reference.available && !$("referenceFile").files.length) {
+      $("referenceName").textContent = "GB10 上没有找到默认参考照片，请在下面上传一张";
+    }
+    fillDurations();
+    updateSubmit();
+  } catch (err) {
+    $("engine").textContent = "连不上服务：" + err;
+  }
+}
+
+function fillDurations() {
+  if ($("duration").options.length) return;
+  const stride = limits.clip_frames - 1;
+  for (const n of [1, 2, 3, 5]) {
+    const seconds = (stride * n + 1) / limits.fps;
+    if (seconds > limits.max_seconds + 0.01) continue;
+    $("duration").add(new Option(`${seconds.toFixed(1)} 秒（${n} 段）`, seconds.toFixed(2)));
+  }
+}
+
+// ---------------------------------------------------------------- 摄像头和录制
+async function startCamera() {
+  if (!window.isSecureContext || !navigator.mediaDevices) {
+    showCameraNote("浏览器只允许 https 或 localhost 的网页打开摄像头。请按 README 用 SSH 端口转发后打开 http://localhost:7860，" +
+      "或者在 GB10 上用 --https 启动服务。也可以先用右边的“上传视频”。");
+    return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false });
+    $("camera").srcObject = stream;
+    $("record").disabled = false;
+    $("startCamera").textContent = "摄像头已打开";
+    $("startCamera").disabled = true;
+    $("cameraNote").hidden = true;
+  } catch (err) {
+    showCameraNote("打不开摄像头：" + err.message + "。检查浏览器和系统设置里是否允许这个网页使用摄像头。");
+  }
+}
+
+function showCameraNote(text) { $("cameraNote").textContent = text; $("cameraNote").hidden = false; }
+
+function pickMimeType() {
+  const candidates = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+  return candidates.find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function record() {
+  const seconds = parseFloat($("duration").value);
+  $("record").disabled = true;
+  for (const n of [3, 2, 1]) {
+    $("countdown").textContent = n; $("countdown").style.display = "flex";
+    await sleep(1000);
+  }
+  $("countdown").style.display = "none";
+  const mimeType = pickMimeType();
+  const recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 8_000_000 } : undefined);
+  const chunks = [];
+  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const stopped = new Promise((r) => (recorder.onstop = r));
+  recorder.start();
+  $("recDot").style.display = "block";
+  // 多录 0.3 秒：录制开头常有几帧黑屏或卡顿，服务端会按设定的时长截取
+  await sleep(seconds * 1000 + 300);
+  recorder.stop();
+  await stopped;
+  $("recDot").style.display = "none";
+  const type = recorder.mimeType || mimeType || "video/webm";
+  recordedBlob = new Blob(chunks, { type });
+  recordedName = "camera" + (type.includes("mp4") ? ".mp4" : ".webm");
+  showClip(recordedBlob);
+  $("record").disabled = false;
+  $("record").textContent = "重新录制";
+}
+
+function showClip(blob) {
+  $("clip").src = URL.createObjectURL(blob);
+  $("clipBox").hidden = false;
+  updateSubmit();
+}
+
+$("videoFile").addEventListener("change", () => {
+  const file = $("videoFile").files[0];
+  if (!file) return;
+  recordedBlob = file; recordedName = file.name;
+  showClip(file);
+});
+
+$("referenceFile").addEventListener("change", () => {
+  const file = $("referenceFile").files[0];
+  if (!file) return;
+  $("reference").src = URL.createObjectURL(file);
+  $("referenceName").textContent = "这次用：" + file.name;
+  updateSubmit();
+});
+
+function updateSubmit() {
+  const hasReference = referenceReady || $("referenceFile").files.length > 0;
+  const running = currentJob && ["queued", "preprocessing", "generating", "encoding"].includes(currentJob.status);
+  $("submit").disabled = !recordedBlob || !hasReference || running;
+}
+
+// ---------------------------------------------------------------- 提交和进度
+async function submit() {
+  const form = new FormData();
+  form.append("video", recordedBlob, recordedName);
+  if ($("referenceFile").files[0]) form.append("reference", $("referenceFile").files[0]);
+  form.append("resolution", $("resolution").value);
+  form.append("steps", $("steps").value || "20");
+  form.append("seed", $("seed").value === "" ? "-1" : $("seed").value);
+  form.append("seconds", $("duration").value || String(limits.max_seconds));
+  form.append("mask_detail", $("maskDetail").value);
+  $("submit").disabled = true;
+  try {
+    const response = await fetch("/api/jobs", { method: "POST", body: form });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.detail || response.statusText);
+    watch(body.id);
+    refreshHistory();
+  } catch (err) {
+    alert("提交失败：" + err.message);
+    updateSubmit();
+  }
+}
+
+function watch(id) {
+  clearTimeout(pollTimer);
+  $("jobBox").hidden = false;
+  $("resultBox").hidden = true;
+  $("jobError").hidden = true;
+  $("jobId").textContent = id;
+  currentJob = { id, status: "queued" };
+  poll();
+}
+
+const fmt = (s) => s == null ? "—" : s < 90 ? `${Math.round(s)} 秒` : `${Math.floor(s / 60)} 分 ${Math.round(s % 60)} 秒`;
+
+async function poll() {
+  const id = currentJob.id;
+  const response = await fetch(`/api/jobs/${id}`);
+  if (!response.ok) { $("jobStage").textContent = "任务不存在了"; return; }
+  const job = await response.json();
+  if (id !== currentJob.id) return;
+  currentJob = job;
+  $("jobStage").textContent = job.queue_position ? `排队中，前面还有 ${job.queue_position - 1} 个` : job.stage;
+  $("jobProgress").value = job.progress;
+  const rows = [
+    ["设置", `${job.resolution} · ${job.steps} 步 · 种子 ${job.seed} · 蒙版精细度 ${job.mask_detail} · 参考照片 ${job.reference_name}`],
+    ["视频", job.frames ? `${job.frames} 帧，分 ${job.segments} 段生成` : "—"],
+  ];
+  if (job.status === "generating") rows.push(["进度", `第 ${job.segment} / ${job.segments} 段，第 ${job.step} / ${job.steps} 步`]);
+  if (job.mean_step_seconds) rows.push(["每步耗时", `平均 ${job.mean_step_seconds.toFixed(1)} 秒，最近一步 ${job.last_step_seconds.toFixed(1)} 秒`]);
+  rows.push(["已用时间", fmt(job.elapsed)]);
+  if (job.eta != null) rows.push(["预计还要", "约 " + fmt(job.eta) + "（不含每段结尾解码视频的时间）"]);
+  $("jobStats").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(v)}</dd>`).join("");
+  const active = ["queued", "preprocessing", "generating", "encoding"].includes(job.status);
+  $("cancel").hidden = !active;
+  if (job.error) { $("jobError").textContent = job.error; $("jobError").hidden = false; }
+  if (job.status === "done") showResult(job);
+  updateSubmit();
+  if (active) pollTimer = setTimeout(poll, 2000);
+  else refreshHistory();
+}
+
+async function showResult(job) {
+  $("resultBox").hidden = false;
+  // 先整个下载再播放：Safari 播放视频要求服务器支持分段请求，这样就不依赖它
+  const blob = await (await fetch(`/api/jobs/${job.id}/files/compare`)).blob();
+  $("compare").src = URL.createObjectURL(blob);
+  const link = (name, text) => job.files.includes(name) ? `<a href="/api/jobs/${job.id}/files/${name}" download>${text}</a>` : "";
+  $("resultLinks").innerHTML = link("compare", "下载对比视频") + link("result", "下载生成结果") + link("input", "下载原视频");
+  $("debugLinks").innerHTML = link("pose", "姿态") + link("face", "人脸") + link("mask", "人物蒙版") + link("background", "去掉人物后的背景") + link("reference", "参考照片");
+}
+
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+async function refreshHistory() {
+  const jobs = await (await fetch("/api/jobs")).json();
+  if (!jobs.length) { $("history").innerHTML = '<li class="muted">还没有任务</li>'; return; }
+  const names = { queued: "排队", preprocessing: "预处理", generating: "生成中", encoding: "编码", done: "完成", failed: "失败", cancelled: "已取消" };
+  $("history").innerHTML = jobs.map((j) => `<li>
+      <span class="id" data-id="${j.id}">${j.id}</span>
+      <span class="tag ${j.status}">${names[j.status] || j.status}</span>
+      <span class="muted">${new Date(j.created * 1000).toLocaleString()} · ${j.resolution} · ${j.steps} 步 · ${fmt(j.elapsed)}</span>
+      <button class="danger" data-delete="${j.id}" ${["queued", "preprocessing", "generating", "encoding"].includes(j.status) ? "disabled" : ""}>删除</button>
+    </li>`).join("");
+}
+
+$("history").addEventListener("click", async (e) => {
+  if (e.target.dataset.id) watch(e.target.dataset.id);
+  if (e.target.dataset.delete) {
+    if (!confirm("删除这个任务的录像和结果？")) return;
+    await fetch(`/api/jobs/${e.target.dataset.delete}`, { method: "DELETE" });
+    if (currentJob && currentJob.id === e.target.dataset.delete) { $("jobBox").hidden = true; currentJob = null; }
+    refreshHistory();
+  }
+});
+
+$("cancel").addEventListener("click", async () => {
+  await fetch(`/api/jobs/${currentJob.id}/cancel`, { method: "POST" });
+  clearTimeout(pollTimer);
+  poll();
+});
+$("startCamera").addEventListener("click", startCamera);
+$("record").addEventListener("click", record);
+$("submit").addEventListener("click", submit);
+// 只镜像预览和录好的片段。对比视频是左右拼起来的，镜像会把原画面和生成结果左右对调
+$("mirror").addEventListener("change", () => {
+  for (const id of ["camera", "clip"]) $(id).classList.toggle("mirror", $("mirror").checked);
+});
+
+refreshStatus();
+refreshHistory();
+setInterval(refreshStatus, 5000);
+startCamera();  // 不是 https / localhost 时它只会显示提示
+</script>
+</body>
+</html>

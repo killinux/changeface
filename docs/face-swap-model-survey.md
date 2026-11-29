@@ -15,6 +15,7 @@
 - **画质和视频连贯性最好的是扩散模型**：DreamID-V、LivingSwap 等。都很慢，只能离线处理。
 - **扩散类方法开始做到实时**：StreamingSwap 在一张 RTX 4090 上达到 20 帧/秒，但像的程度明显不如 inswapper，代码也还没公开。
 - **对本项目**：项目里的三个换脸模型（inswapper、HyperSwap、AlphaFace）已经是 FaceFusion 最新版里最新、最强的三个。目前没有能直接换上来、又明显更好的公开模型。
+- **机器**：实时换脸在 RTX 4090 笔记本版上就够了；扩散类的视频模型大多要 24 GB 以上的台式显卡，14B 级别的要 80 GB 或者 GB10 这种大内存机器。各模型的要求见第五节。
 
 ## 怎么算"好"
 
@@ -126,15 +127,40 @@ AlphaFace 论文称约 40 帧/秒；在本项目的笔记本（RTX 4090 Laptop�
 ## 四、换掉整个人，不只是脸
 
 [Wan2.2-Animate-14B](https://huggingface.co/Wan-AI/Wan2.2-Animate-14B)（阿里通义万相，2025 年 9 月，Apache-2.0，[代码](https://github.com/Wan-Video/Wan2.2)）有一个替换模式：
-把视频里的人整个换成参考图里的角色，保留原视频的动作和表情。有教程建议 24 GB 显存（[来源](https://wink.ai/blog/wan-2-2-animate)）。只能离线处理。
+把视频里的人整个换成参考图里的角色，保留原视频的动作和表情。只能离线处理，对机器的要求见下一节。
+本项目在 NVIDIA GB10 上试它的实验见 [wan_animate/](../wan_animate/README.md)。
 
-## 五、对本项目的建议
+## 五、需要什么样的机器
+
+先分清两种 4090：本项目实测用的是 **RTX 4090 笔记本版**，16 GB 显存。论文和教程里说"一张 RTX 4090"，一般指**台式版**：
+24 GB 显存，CUDA 核心是笔记本版的 1.7 倍（16384 对 9728），显存带宽约 1 TB/s。
+
+| 模型 | 类型 | 需要的机器 | 依据 |
+|---|---|---|---|
+| inswapper_128 + 4 倍超分辨率（本项目默认） | 实时，单图 | RTX 4090 笔记本版上约 30 帧/秒 | 本项目实测 |
+| HyperSwap 1a | 实时，单图 | RTX 4090 笔记本版上约 30 帧/秒 | 本项目实测 |
+| AlphaFace | 实时，单图 | 论文称约 40 帧/秒；RTX 4090 笔记本版上单次推理约 54 毫秒 | 论文、本项目实测 |
+| inswapper-512-live | 实时，单图 | 未公开，无从得知 | — |
+| FaceAdapter | 扩散，图片 | 底模是 Stable Diffusion 1.5，16 GB 显存应该够用（没有实测） | 仓库说明 |
+| DreamID | 扩散，图片 | 底模是 SD-Turbo，要求不高；但没有公开代码和权重 | 论文、仓库 |
+| DreamID-V | 扩散，视频 | 官方实现针对台式 RTX 4090 / 5090（24 / 32 GB）；社区有支持 16 GB 显卡的版本，靠把一部分模型挪到内存里 | 社区移植版的说明 |
+| LivingSwap | 扩散，视频 | 基于 140 亿参数的 VACE 14B，作者用 8 张 H200 训练了约 14 天；推理的规模和万相的 14B 模型相当，官方说明里这类模型单卡要 80 GB 显存；代码未公开 | 论文、万相说明 |
+| StreamingSwap | 扩散，视频，实时 | 论文在一张 RTX 4090 上测得 21 帧/秒；代码未公开 | 论文、仓库 |
+| Wan2.2-Animate-14B | 整个人替换 | 官方单卡运行要 80 GB 显存；社区有逐层把模型挪到内存、FP8 量化的办法，有教程建议 24 GB，但会慢很多；NVIDIA GB10 的 128 GB 统一内存可以整个放下 | 万相说明、DiffSynth-Studio、第三方教程、按模型文件大小估算 |
+| DeepFaceLab / DeepFaceLive | 按人训练 | 一张消费级 NVIDIA 显卡就能训练，但要连续跑几天；训练好后实时使用 | 社区常见做法，没有核实具体数字 |
+
+**NVIDIA GB10**（DGX Spark 及同类机器）：CPU 和显卡共用 128 GB 内存，20 核 ARM CPU，稀疏 FP4 下标称 1 PFLOP。
+优点是"显存"大，14B 的模型可以整个放进去；缺点是内存带宽只有 273 GB/s，比台式 RTX 4090 低得多，所以放得下、但跑得慢。
+它是 ARM 架构，很多现成的 Python 包没有 ARM 版，本项目的 `wan_animate/` 为此做了几处兼容处理。
+
+## 六、对本项目的建议
 
 1. **实时换脸保持现在的方案**（inswapper + 4 倍超分辨率）。公开模型里没有明显更好的替代；唯一更强的 inswapper-512-live 要找 InsightFace 授权。
 2. **想让某个固定的人更像、更清楚，只能换成按人训练的路线**（DeepFaceLive）。要准备大量素材、训练好几天，训练出的模型也只能换成这一个人。
 3. **离线的视频换脸可以试 DreamID-V**：画质和连贯性更好，但一段视频要算很久，显存要求也高。
 4. **关注 StreamingSwap**：等代码公开、像的程度追上 inswapper，才可能替代现在的实时方案。
-5. **授权**：上面明确允许商用的只有 GHOST 和 Wan2.2-Animate（都是 Apache-2.0）。本项目用到的三个换脸模型和超分辨率模型都不能商用。其余模型请看各自仓库的条款。
+5. **想试 14B 级别的模型**（Wan2.2-Animate、将来公开的 LivingSwap），要么用 GB10 这种大内存的机器（见 `wan_animate/`），要么按小时租 80 GB 显存的云显卡。
+6. **授权**：上面明确允许商用的只有 GHOST 和 Wan2.2-Animate（都是 Apache-2.0）。本项目用到的三个换脸模型和超分辨率模型都不能商用。其余模型请看各自仓库的条款。
 
 ## 链接清单
 
@@ -173,8 +199,10 @@ AlphaFace 论文称约 40 帧/秒；在本项目的笔记本（RTX 4090 Laptop�
 - FaceAdapter 论文：<https://arxiv.org/abs/2405.12970>
 - FaceAdapter 代码：<https://github.com/FaceAdapter/Face-Adapter>
 - DreamID 论文：<https://arxiv.org/abs/2504.14509>
+- DreamID 仓库（只有项目主页）：<https://github.com/superhero-7/DreamID>
 - DreamID-V 论文：<https://arxiv.org/abs/2601.01425>
 - DreamID-V 代码：<https://github.com/bytedance/DreamID-V>
+- DreamID-V 支持 16 GB 显卡的社区版本：<https://github.com/Goldlionren/ComfyUI_JR_DreamID-V>
 - LivingSwap 论文：<https://arxiv.org/abs/2512.07951>
 - LivingSwap（CVPR 2026 论文页）：<https://openaccess.thecvf.com/content/CVPR2026/html/Luo_Preserving_Source_Video_Realism_High-Fidelity_Face_Swapping_for_Cinematic_Quality_CVPR_2026_paper.html>
 - VFace（WACV 2026 论文页）：<https://openaccess.thecvf.com/content/WACV2026/html/Baliah_VFace_A_Training-Free_Approach_for_Diffusion-Based_Video_Face_Swapping_WACV_2026_paper.html>
@@ -185,9 +213,15 @@ AlphaFace 论文称约 40 帧/秒；在本项目的笔记本（RTX 4090 Laptop�
 - GaussianSwap 论文：<https://arxiv.org/abs/2601.05511>
 - StreamingSwap 论文：<https://arxiv.org/abs/2610.26681>
 - StreamingSwap 项目页：<https://aim-uofa.github.io/StreamingSwap/>
+- StreamingSwap 仓库（代码还没放出）：<https://github.com/aim-uofa/StreamingSwap>
 
 整个人替换
 
 - Wan2.2-Animate-14B 模型：<https://huggingface.co/Wan-AI/Wan2.2-Animate-14B>
 - Wan2.2 代码：<https://github.com/Wan-Video/Wan2.2>
 - Wan 2.2 Animate 显存说明（第三方教程）：<https://wink.ai/blog/wan-2-2-animate>
+- DiffSynth-Studio（万相模型的省显存运行方案）：<https://github.com/modelscope/DiffSynth-Studio>
+
+机器
+
+- NVIDIA DGX Spark（GB10）硬件说明：<https://docs.nvidia.com/dgx/dgx-spark/hardware.html>
