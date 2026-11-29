@@ -98,8 +98,6 @@ cat <<EOF
 
 准备好了。启动服务：
   $PY wan_animate/server.py
-然后在 Mac 上：
-  ssh -N -L 7860:127.0.0.1:7860 $(whoami)@<GB10 的地址>
-  浏览器打开 http://localhost:7860
+它会打印 Mac 上要打开的 https 地址。第一次打开时浏览器会提示证书不受信任，选继续访问即可。
 默认参考照片是 faces/刘德华.jpg。faces/ 不在 git 里，要从原来那台电脑拷过来，或者在网页上传。
 EOF

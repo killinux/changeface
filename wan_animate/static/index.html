@@ -183,8 +183,8 @@ function fillDurations() {
 // ---------------------------------------------------------------- 摄像头和录制
 async function startCamera() {
   if (!window.isSecureContext || !navigator.mediaDevices) {
-    showCameraNote("浏览器只允许 https 或 localhost 的网页打开摄像头。请按 README 用 SSH 端口转发后打开 http://localhost:7860，" +
-      "或者在 GB10 上用 --https 启动服务。也可以先用右边的“上传视频”。");
+    showCameraNote("浏览器只允许 https 开头或 localhost 的网页打开摄像头，这个页面不是。" +
+      "请用服务启动时打印的 https:// 地址打开（第一次会提示证书不受信任，选继续访问）。也可以先用下面的“上传视频”。");
     return;
   }
   try {

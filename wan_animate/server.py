@@ -3,9 +3,11 @@
 在 GB10 上运行这个服务；在另一台电脑（比如 Mac）的浏览器里打开网页，用摄像头录一小段，
 服务把画面里的人换成参考照片里的人（默认是 faces/刘德华.jpg），做完后在网页上播放。
 
-    python wan_animate/server.py                          # 只监听本机，配合 SSH 端口转发使用（推荐）
-    python wan_animate/server.py --host 0.0.0.0 --https   # 让局域网里的电脑直接访问，用自签名证书
-    python wan_animate/server.py --mock                   # 不加载模型，只测网页和任务流程
+    python wan_animate/server.py          # 局域网里的电脑直接用 https 访问（自签名证书）
+    python wan_animate/server.py --mock   # 不加载模型，只测网页和任务流程
+    python wan_animate/server.py --local  # 只让本机访问，配合 SSH 端口转发
+
+默认用 https，是因为浏览器只允许 https 或 localhost 的网页打开摄像头。
 
 这不是实时换脸：每段视频都要用一个 140 亿参数的扩散模型重新生成，几秒的视频要算好几分钟到几十分钟。
 """
@@ -438,28 +440,44 @@ def lan_addresses() -> list[str]:
 
 
 def self_signed_certificate(folder: Path) -> tuple[Path, Path]:
-    """生成一张自签名证书。浏览器只允许 https 或 localhost 的网页打开摄像头。"""
-    cert, key = folder / "cert.pem", folder / "key.pem"
-    if cert.exists() and key.exists():
+    """生成一张自签名证书，让服务能提供 https。
+
+    浏览器只允许 https 或 localhost 的网页打开摄像头，所以 Mac 直接访问 GB10 时必须是 https。
+    证书里写上本机的 IP 和主机名；IP 变了（比如路由器重新分配了地址）就重新生成。
+    有效期 825 天、带 serverAuth 用途，是为了能在 Mac 的钥匙串里设成"始终信任"（苹果对证书的要求）。
+    """
+    hostname = socket.gethostname()
+    names = list(dict.fromkeys(
+        ["DNS:localhost", f"DNS:{hostname}", f"DNS:{hostname}.local", "IP:127.0.0.1", *(f"IP:{a}" for a in lan_addresses())]
+    ))
+    cert, key, record = folder / "cert.pem", folder / "key.pem", folder / "names.txt"
+    if cert.exists() and key.exists() and record.exists() and set(record.read_text().split(",")) >= set(names):
         return cert, key
     if not shutil.which("openssl"):
-        sys.exit("生成证书需要 openssl（sudo apt install openssl）。也可以不用 --https，改用 SSH 端口转发，见 README")
+        sys.exit("生成 https 证书需要 openssl：sudo apt install openssl")
     folder.mkdir(parents=True, exist_ok=True)
-    names = ["DNS:localhost", "IP:127.0.0.1", *(f"IP:{a}" for a in lan_addresses())]
     subprocess.run(
-        ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "825", "-subj", "/CN=wan-animate",
-         "-addext", f"subjectAltName={','.join(names)}", "-keyout", str(key), "-out", str(cert)],
+        ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256", "-days", "825", "-subj", f"/CN={hostname}",
+         "-addext", f"subjectAltName={','.join(names)}",
+         "-addext", "extendedKeyUsage=serverAuth",
+         "-addext", "keyUsage=digitalSignature,keyEncipherment",
+         "-keyout", str(key), "-out", str(cert)],
         check=True, capture_output=True,
     )
+    record.write_text(",".join(names))
+    log.info("生成了新的 https 证书：%s", cert)
     return cert, key
 
 
 def main() -> None:
     global RUNS
     parser = argparse.ArgumentParser(description="Wan2.2-Animate 人物替换的网页服务")
-    parser.add_argument("--host", default="127.0.0.1", help="监听地址。默认只监听本机，配合 SSH 端口转发使用；0.0.0.0 表示局域网都能访问")
     parser.add_argument("--port", type=int, default=7860)
-    parser.add_argument("--https", action="store_true", help="用自签名证书提供 https。局域网直接访问时需要：浏览器只允许 https 页面打开摄像头")
+    parser.add_argument("--local", action="store_true", help="只让本机访问（监听 127.0.0.1），配合 SSH 端口转发使用。默认局域网里的电脑都能直接访问")
+    parser.add_argument("--host", default=None, help="自己指定监听地址，一般不用设。默认 0.0.0.0（所有网卡）；加 --local 时是 127.0.0.1")
+    parser.add_argument("--http", action="store_true",
+                        help="用普通的 http，不用 https。浏览器只允许 https 或 localhost 的网页打开摄像头，所以 http 只适合配合 --local 和 SSH 端口转发")
+    parser.add_argument("--https", action="store_true", help=argparse.SUPPRESS)  # 旧参数，现在默认就是 https
     parser.add_argument("--reference", type=Path, default=ROOT / "faces" / "刘德华.jpg", help="默认的参考照片：画面里的人会被换成照片里的人")
     parser.add_argument("--ckpt-dir", type=Path, default=ROOT / "models" / "Wan2.2-Animate-14B", help="模型目录")
     parser.add_argument("--wan-dir", type=Path, default=HERE / "Wan2.2", help="万相 Wan2.2 源码目录")
@@ -478,24 +496,31 @@ def main() -> None:
     manager = Manager(engine, reference)
     threading.Thread(target=manager.run_forever, daemon=True, name="worker").start()
 
-    ssl = {}
-    if args.https:
+    host = args.host or ("127.0.0.1" if args.local else "0.0.0.0")
+    use_https = not args.http
+    ssl, cert = {}, None
+    if use_https:
         cert, key = self_signed_certificate(RUNS / "tls")
         ssl = {"ssl_certfile": str(cert), "ssl_keyfile": str(key)}
-    scheme = "https" if args.https else "http"
-    if args.host in ("127.0.0.1", "localhost"):
+    scheme = "https" if use_https else "http"
+    if host in ("127.0.0.1", "localhost"):
         log.info("服务地址：%s://127.0.0.1:%d（只有本机能访问）", scheme, args.port)
         log.info("在 Mac 上先运行：ssh -N -L %d:127.0.0.1:%d <用户名>@<GB10 的地址>", args.port, args.port)
         log.info("然后在 Mac 的浏览器里打开：%s://localhost:%d", scheme, args.port)
     else:
         for address in lan_addresses() or ["<GB10 的地址>"]:
             log.info("在 Mac 的浏览器里打开：%s://%s:%d", scheme, address, args.port)
-        if not args.https:
-            log.warning("没有 --https：浏览器不允许 http 页面打开摄像头，只能上传视频文件。加 --https，或改用 SSH 端口转发")
+        log.info("如果局域网支持 .local 名字，也可以用：%s://%s.local:%d", scheme, socket.gethostname(), args.port)
+        if use_https:
+            log.info("第一次打开时浏览器会提示证书不受信任（证书是这台机器自己签的），选继续访问即可："
+                     "Chrome 点\"高级\"→\"继续前往\"；Safari 点\"显示详细信息\"→\"访问此网站\"")
+            log.info("不想每次看到这个提示：把 %s 拷到 Mac 上，双击加进钥匙串，再把它设成\"始终信任\"", cert)
+        else:
+            log.warning("用的是 http：浏览器不允许这个页面打开摄像头，只能上传视频文件。去掉 --http 改用默认的 https")
 
     import uvicorn
 
-    uvicorn.run(create_app(manager), host=args.host, port=args.port, log_level="warning", **ssl)
+    uvicorn.run(create_app(manager), host=host, port=args.port, log_level="warning", **ssl)
 
 
 RUNS = HERE / "runs"
