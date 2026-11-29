@@ -1,0 +1,13 @@
+# 换衣服示例的依赖。它用 PyTorch，和换脸示例的 onnxruntime 环境分开装，建议单独建一个虚拟环境。
+# 以下是实测通过的版本（Windows 11 + Python 3.11 + RTX 4090 Laptop）
+
+# 带显卡支持的 PyTorch 不在默认的软件源里，安装时要另外指定源，见 outfit_swap/README.md
+torch==2.14.1+cu130
+
+diffusers==0.43.0
+transformers==5.24.1
+accelerate==1.16.0
+safetensors==0.8.0
+pillow==13.0.0
+opencv-python==5.1.0.95
+numpy==2.4.6

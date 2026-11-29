@@ -1,12 +1,15 @@
 .venv/
+.venv-outfit/
 __pycache__/
 
-# 模型权重（约 1GB，首次运行时自动下载）
+# 模型权重（换脸约 2 GB，换衣服约 15 GB，首次运行时自动下载）
 models/
 
 # 运行产物
 video_swap/*.mp4
 realtime_swap/snapshots/
+outfit_swap/output*
+outfit_swap/snapshots/
 
 # 自己找的源脸图片（可能有版权或涉及肖像，不要提交）
 faces/
