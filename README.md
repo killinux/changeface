@@ -79,6 +79,8 @@ uv pip install -r requirements.txt
 
 源脸的身份向量只在启动时算一次。
 
+更详细的解释，包括身份向量是什么、为什么一张照片就够、局限从哪来，见 [docs/how-face-swap-works.md](docs/how-face-swap-works.md)。
+
 ## 三个换脸模型怎么选
 
 用 `--swapper` 选择，默认是 inswapper。

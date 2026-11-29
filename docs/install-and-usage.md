@@ -194,6 +194,7 @@ https://hf-mirror.com/facefusion/<批次>/resolve/main/<文件名>
 
 实测数据和详细对比见 [README 的"三个换脸模型怎么选"](../README.md#三个换脸模型怎么选)。
 项目之外还有哪些换脸模型、各自强在哪里，见[换脸模型调研](face-swap-model-survey.md)。
+换脸具体是怎么做到的，见[换脸原理](how-face-swap-works.md)。
 
 ## 七、搁置的实验：换衣服和换发型
 
