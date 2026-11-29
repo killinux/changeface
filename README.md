@@ -14,6 +14,7 @@
 它用的是另一类模型，依赖和环境都是独立的，和换脸示例互不影响，详见该目录下的 README。
 
 从零开始的安装步骤、用法和常见问题，见 [docs/install-and-usage.md](docs/install-and-usage.md)。
+行业里还有哪些换脸模型、和这里用的三个比怎么样，见 [docs/face-swap-model-survey.md](docs/face-swap-model-survey.md)（2026 年 11 月的调研）。
 
 ## 安装
 
