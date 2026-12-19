@@ -16,6 +16,11 @@
 - [`wan_animate/`](wan_animate/)：在 NVIDIA GB10（DGX Spark）上用 Wan2.2-Animate-14B 把录像里的整个人换成参考照片里的人，在别的电脑的浏览器里录像、看结果。
   **不是实时的**，一段几秒的视频要算几分钟到几十分钟。2026-11-29 写完，还没有在 GB10 上实际跑过。
 
+还有一个和换脸无关的小工具：
+
+- [`douyin_downloader/`](douyin_downloader/)：浏览器扩展，在抖音网页版上一键下载正在看的视频（无水印原画），也能下载图集、背景音乐和封面。
+  Chrome / Edge 里“加载已解压的扩展程序”就能用，不需要 Python 环境。
+
 从零开始的安装步骤、用法和常见问题，见 [docs/install-and-usage.md](docs/install-and-usage.md)。
 行业里还有哪些换脸模型、和这里用的三个比怎么样，见 [docs/face-swap-model-survey.md](docs/face-swap-model-survey.md)（2026 年 11 月的调研）。
 
